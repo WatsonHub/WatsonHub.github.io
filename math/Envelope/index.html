@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <title>圓包絡線教學實驗室</title>
+    <style>
+        :root { --primary: #7dd3fc; --bg: #020617; }
+        body { margin: 0; background: var(--bg); color: white; font-family: system-ui, -apple-system, sans-serif; display: flex; height: 100vh; overflow: hidden; }
+
+        /* 控制側邊欄 */
+        .sidebar { width: 340px; padding: 25px; background: #0f172a; border-right: 1px solid #1e293b; display: flex; flex-direction: column; gap: 25px; box-shadow: 10px 0 30px rgba(0,0,0,0.5); z-index: 10; }
+        h2 { margin: 0; color: var(--primary); font-size: 1.5rem; letter-spacing: 1px; }
+
+        .mode-switch { display: flex; background: #1e293b; padding: 4px; border-radius: 8px; }
+        .mode-btn { flex: 1; padding: 10px; background: transparent; color: #94a3b8; border: none; cursor: pointer; border-radius: 6px; transition: 0.2s; }
+        .mode-btn.active { background: var(--primary); color: #020617; font-weight: bold; }
+
+        .control-group { background: #1e293b; padding: 20px; border-radius: 12px; }
+        label { display: flex; justify-content: space-between; margin-bottom: 12px; font-size: 0.95rem; }
+        span.val { color: var(--primary); font-family: 'Courier New', monospace; font-size: 1.2rem; font-weight: bold; }
+
+        input[type=range] { width: 100%; cursor: pointer; accent-color: var(--primary); margin: 10px 0; }
+
+        .math-info { font-size: 0.9rem; padding: 15px; background: #334155; border-radius: 8px; line-height: 1.6; border-left: 4px solid var(--primary); }
+        .hint { margin-top: auto; font-size: 0.8rem; color: #64748b; line-height: 1.4; }
+
+        /* 右側畫布 */
+        .main { flex: 1; display: flex; justify-content: center; align-items: center; position: relative; background: radial-gradient(circle at center, #1e293b 0%, #020617 100%); }
+        canvas { max-width: 95vmin; max-height: 95vmin; filter: drop-shadow(0 0 20px rgba(125, 211, 252, 0.1)); }
+    </style>
+</head>
+<body>
+
+<div class="sidebar">
+    <h2>幾何實驗室</h2>
+
+    <div class="mode-switch">
+        <button class="mode-btn active" id="btnMul" onclick="setMode('mul')">乘法模式</button>
+        <button class="mode-btn" id="btnPow" onclick="setMode('pow')">次方模式</button>
+    </div>
+
+    <div class="control-group">
+        <label>等分點 n (20為單位) <span class="val" id="nVal">100</span></label>
+        <input type="range" id="nRange" min="20" max="600" step="20" value="200">
+    </div>
+
+    <div class="control-group">
+        <label>參數 k (0.5為單位) <span class="val" id="kVal">2.0</span></label>
+        <input type="range" id="kRange" min="1" max="10" step="0.5" value="2">
+    </div>
+
+    <div class="math-info" id="formula">
+        邏輯：點 $i \rightarrow (i \times 2.0) \pmod n$
+    </div>
+
+    <div class="hint">
+        <strong>教學提示：</strong><br>
+        • 觀察 $k=2.0, 3.0$ 時的對稱性。<br>
+        • 觀察 $k=2.5$ 時，圖形是如何「打結」且不對稱的。<br>
+        • 點數 $n$ 越多，包絡線邊緣越平滑。
+    </div>
+</div>
+
+<div class="main">
+    <canvas id="canvas"></canvas>
+</div>
+
+<script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const nInput = document.getElementById('nRange');
+    const kInput = document.getElementById('kRange');
+    const nValText = document.getElementById('nVal');
+    const kValText = document.getElementById('kVal');
+    const formulaText = document.getElementById('formula');
+
+    let mode = 'mul';
+
+    function setMode(m) {
+        mode = m;
+        document.getElementById('btnMul').classList.toggle('active', mode === 'mul');
+        document.getElementById('btnPow').classList.toggle('active', mode === 'pow');
+        draw();
+    }
+
+    function resize() {
+        const size = Math.min(window.innerWidth - 380, window.innerHeight - 60);
+        canvas.width = size;
+        canvas.height = size;
+        draw();
+    }
+
+    function draw() {
+        const n = parseInt(nInput.value);
+        const k = parseFloat(kInput.value);
+
+        nValText.innerText = n;
+        kValText.innerText = k.toFixed(1);
+
+        const formulaSymbol = mode === 'mul' ? 'x' : '^';
+        formulaText.innerHTML = `邏輯：點 i -> (i ${formulaSymbol} ${k.toFixed(1)}) mod ${n}`;
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        const r = (canvas.width / 2) - 40;
+        const cx = canvas.width / 2;
+        const cy = canvas.height / 2;
+
+        // 繪製背景圓
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.1)';
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // 繪製連線
+        for (let i = 0; i < n; i++) {
+            const angle1 = (i / n) * Math.PI * 2;
+            const x1 = cx + r * Math.cos(angle1);
+            const y1 = cy + r * Math.sin(angle1);
+
+            let target;
+            if (mode === 'mul') {
+                target = (i * k) % n;
+            } else {
+                // 次方模式：處理非整數次方的視覺化
+                target = Math.pow(i, k) % n;
+            }
+
+            const angle2 = (target / n) * Math.PI * 2;
+            const x2 = cx + r * Math.cos(angle2);
+            const y2 = cy + r * Math.sin(angle2);
+
+            // 漸層色：根據 i 的比例變化
+            ctx.strokeStyle = `hsla(${(i/n)*360}, 70%, 70%, 0.4)`;
+            ctx.lineWidth = 0.8;
+
+            ctx.beginPath();
+            ctx.moveTo(x1, y1);
+            ctx.lineTo(x2, y2);
+            ctx.stroke();
+        }
+
+        // 繪製等分點點標註
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+        for (let i = 0; i < n; i++) {
+            const a = (i / n) * Math.PI * 2;
+            ctx.beginPath();
+            ctx.arc(cx + r * Math.cos(a), cy + r * Math.sin(a), 2, 0, Math.PI * 2);
+            ctx.fill();
+        }
+    }
+
+    nInput.oninput = draw;
+    kInput.oninput = draw;
+    window.addEventListener('resize', resize);
+    resize();
+</script>
+
+</body>
+</html>
