@@ -1,0 +1,1293 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>數獨解題</title>
+  <style>
+    :root {
+      --cell: clamp(24px, 4.15vw, 42px);
+      --thin: 1px;
+      --thick: 3px;
+      --ink: #161616;
+      --muted: #706a60;
+      --paper: #fbf8f0;
+      --page: #e9e3d8;
+      --accent: #176b62;
+      --accent-soft: #cce9e2;
+      --warn: #b33a2f;
+      --given: #111;
+      --entry: #135f9c;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--page);
+      color: var(--ink);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    main {
+      width: min(100%, calc(var(--cell) * 15 + 360px));
+      margin: 0 auto;
+      padding: 20px;
+    }
+
+    header {
+      display: flex;
+      align-items: end;
+      justify-content: space-between;
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(1.35rem, 4vw, 2rem);
+      font-weight: 700;
+      letter-spacing: 0;
+    }
+
+    .status {
+      min-height: 1.5em;
+      color: var(--muted);
+      font-size: 0.95rem;
+      text-align: right;
+    }
+
+    .doc-link {
+      min-height: 38px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid #b7aea1;
+      border-radius: 999px;
+      background: #fffaf1;
+      color: var(--ink);
+      padding: 8px 13px;
+      font-size: 0.95rem;
+      text-decoration: none;
+      white-space: nowrap;
+    }
+
+    .doc-link:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .workspace {
+      display: grid;
+      grid-template-columns: calc(var(--cell) * 15) minmax(240px, 1fr);
+      gap: 24px;
+      align-items: start;
+    }
+
+    .board {
+      position: relative;
+      width: calc(var(--cell) * 15);
+      height: calc(var(--cell) * 21);
+      margin: 0 auto;
+    }
+
+    .sudoku {
+      position: absolute;
+      display: grid;
+      grid-template-columns: repeat(9, var(--cell));
+      grid-template-rows: repeat(9, var(--cell));
+      background: var(--paper);
+    }
+
+    .top {
+      left: calc(var(--cell) * 6);
+      top: 0;
+    }
+
+    .middle {
+      left: 0;
+      top: calc(var(--cell) * 6);
+    }
+
+    .bottom {
+      left: calc(var(--cell) * 6);
+      top: calc(var(--cell) * 12);
+    }
+
+    .cell {
+      position: relative;
+      width: var(--cell);
+      height: var(--cell);
+      display: grid;
+      place-items: center;
+      border-top: var(--thin) solid #555;
+      border-left: var(--thin) solid #555;
+      background: var(--paper);
+    }
+
+    .cell:nth-child(3n + 1) {
+      border-left: var(--thick) solid var(--ink);
+    }
+
+    .cell:nth-child(-n + 9),
+    .cell:nth-child(n + 28):nth-child(-n + 36),
+    .cell:nth-child(n + 55):nth-child(-n + 63) {
+      border-top: var(--thick) solid var(--ink);
+    }
+
+    .cell:nth-child(9n) {
+      border-right: var(--thick) solid var(--ink);
+    }
+
+    .cell:nth-child(n + 73) {
+      border-bottom: var(--thick) solid var(--ink);
+    }
+
+    .cell.given {
+      color: var(--given);
+      font-family: "Times New Roman", "Noto Serif TC", serif;
+      font-size: calc(var(--cell) * 0.58);
+      font-weight: 700;
+    }
+
+    .cell.user {
+      color: var(--entry);
+    }
+
+    .cell.conflict {
+      background: #f9d5d2;
+    }
+
+    .cell.hint {
+      background: var(--accent-soft);
+      outline: 3px solid var(--accent);
+      outline-offset: -3px;
+      z-index: 5;
+    }
+
+    .cell.eliminate {
+      background: #ffe5d3;
+      outline: 3px solid #c65d21;
+      outline-offset: -3px;
+      z-index: 5;
+    }
+
+    .cell.peer {
+      background: #f2eee5;
+    }
+
+    .cell input {
+      width: 100%;
+      height: 100%;
+      padding: 0;
+      border: 0;
+      background: transparent;
+      color: inherit;
+      font: 600 calc(var(--cell) * 0.56) / 1 system-ui, sans-serif;
+      text-align: center;
+      outline: 0;
+    }
+
+    .candidates {
+      position: absolute;
+      inset: 3px;
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      grid-template-rows: repeat(3, 1fr);
+      align-items: center;
+      justify-items: center;
+      color: #6f6558;
+      font-size: max(7px, calc(var(--cell) * 0.19));
+      line-height: 1;
+      pointer-events: none;
+    }
+
+    .candidates span.to-remove {
+      color: var(--warn);
+      font-weight: 800;
+      text-decoration: line-through;
+    }
+
+    .cell:not(.empty) .candidates,
+    .hide-candidates .candidates {
+      display: none;
+    }
+
+    .panel {
+      display: grid;
+      gap: 14px;
+      padding-top: 2px;
+    }
+
+    .toolbar {
+      display: grid;
+      gap: 8px;
+    }
+
+    .rule-row {
+      display: grid;
+      grid-template-columns: minmax(76px, 1fr) repeat(4, 40px);
+      gap: 6px;
+      align-items: center;
+    }
+
+    .rule-label {
+      color: var(--muted);
+      font-size: 0.9rem;
+      line-height: 1.2;
+    }
+
+    button,
+    label.toggle {
+      min-height: 38px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      border: 1px solid #b7aea1;
+      border-radius: 8px;
+      background: #fffaf1;
+      color: var(--ink);
+      padding: 8px 9px;
+      font: inherit;
+      cursor: pointer;
+    }
+
+    .icon-button {
+      width: 38px;
+      height: 38px;
+      min-height: 38px;
+      padding: 0;
+      border-radius: 999px;
+      font-size: 1rem;
+      font-weight: 700;
+      line-height: 1;
+    }
+
+    .icon-button .icon {
+      display: inline-grid;
+      place-items: center;
+      width: 1.3em;
+      height: 1.3em;
+    }
+
+    .icon-button[data-action="hint-apply"] {
+      font-size: 0.78rem;
+      letter-spacing: 0;
+    }
+
+    button.primary {
+      border-color: var(--accent);
+      background: var(--accent);
+      color: white;
+    }
+
+    button:disabled {
+      cursor: not-allowed;
+      opacity: 0.55;
+    }
+
+    label.toggle input {
+      width: 16px;
+      height: 16px;
+      accent-color: var(--accent);
+    }
+
+    .toolbar-footer {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 4px;
+    }
+
+    .hint-box {
+      min-height: 142px;
+      padding: 14px;
+      border: 1px solid #c9c0b3;
+      border-radius: 8px;
+      background: #fffaf1;
+    }
+
+    .hint-box h2 {
+      margin: 0 0 8px;
+      font-size: 1rem;
+      letter-spacing: 0;
+    }
+
+    .hint-box p {
+      margin: 0;
+      color: var(--muted);
+      line-height: 1.55;
+    }
+
+    .legend {
+      display: grid;
+      gap: 8px;
+      color: var(--muted);
+      font-size: 0.92rem;
+      line-height: 1.45;
+    }
+
+    .legend strong {
+      color: var(--ink);
+    }
+
+    @media (max-width: 860px) {
+      main {
+        padding: 14px;
+      }
+
+      header {
+        display: grid;
+      }
+
+      .status {
+        text-align: left;
+      }
+
+      .header-actions {
+        align-items: start;
+        flex-direction: column;
+      }
+
+      .workspace {
+        grid-template-columns: 1fr;
+      }
+
+      .rule-row {
+        grid-template-columns: 1fr repeat(4, 40px);
+      }
+
+      .rule-label {
+        grid-column: auto;
+      }
+    }
+
+    @media print {
+      :root {
+        --cell: 28px;
+      }
+
+      body {
+        background: white;
+      }
+
+      main {
+        width: calc(var(--cell) * 15);
+        padding: 0;
+      }
+
+      header,
+      .panel {
+        display: none;
+      }
+
+      .workspace {
+        display: block;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>數獨解題</h1>
+      <div class="header-actions">
+        <a class="doc-link" href="readme.html" target="_blank" rel="noopener">說明</a>
+        <div class="status" id="status"></div>
+      </div>
+    </header>
+
+    <section class="workspace">
+      <div class="board" id="board" aria-label="三盤交疊的數獨解題盤"></div>
+
+      <aside class="panel">
+        <div class="toolbar">
+          <div class="rule-row">
+            <div class="rule-label">綜合</div>
+            <button class="primary icon-button" id="hintButton" type="button" title="綜合提示" aria-label="綜合提示" data-action="hint"><span class="icon">?</span></button>
+            <button class="icon-button" id="applyHintButton" type="button" title="套用綜合提示" aria-label="套用綜合提示" data-action="apply" disabled><span class="icon">✔︎</span></button>
+            <button class="icon-button" id="hintApplyButton" type="button" title="綜合提示並套用" aria-label="綜合提示並套用" data-action="hint-apply"><span class="icon">?✔︎</span></button>
+            <button class="icon-button" id="autoHintButton" type="button" title="自動套用綜合規則" aria-label="自動套用綜合規則" data-action="auto"><span class="icon">▶︎</span></button>
+          </div>
+          <div class="rule-row">
+            <div class="rule-label">唯一候選</div>
+            <button class="icon-button" id="nakedHintButton" type="button" title="唯一候選提示" aria-label="唯一候選提示" data-action="hint"><span class="icon">?</span></button>
+            <button class="icon-button" id="applyNakedHintButton" type="button" title="套用唯一候選提示" aria-label="套用唯一候選提示" data-action="apply" disabled><span class="icon">✔︎</span></button>
+            <button class="icon-button" id="nakedHintApplyButton" type="button" title="唯一候選提示並套用" aria-label="唯一候選提示並套用" data-action="hint-apply"><span class="icon">?✔︎</span></button>
+            <button class="icon-button" id="autoNakedHintButton" type="button" title="自動套用唯一候選" aria-label="自動套用唯一候選" data-action="auto"><span class="icon">▶︎</span></button>
+          </div>
+          <div class="rule-row">
+            <div class="rule-label">唯一位置</div>
+            <button class="icon-button" id="hiddenHintButton" type="button" title="唯一位置提示" aria-label="唯一位置提示" data-action="hint"><span class="icon">?</span></button>
+            <button class="icon-button" id="applyHiddenHintButton" type="button" title="套用唯一位置提示" aria-label="套用唯一位置提示" data-action="apply" disabled><span class="icon">✔︎</span></button>
+            <button class="icon-button" id="hiddenHintApplyButton" type="button" title="唯一位置提示並套用" aria-label="唯一位置提示並套用" data-action="hint-apply"><span class="icon">?✔︎</span></button>
+            <button class="icon-button" id="autoHiddenHintButton" type="button" title="自動套用唯一位置" aria-label="自動套用唯一位置" data-action="auto"><span class="icon">▶︎</span></button>
+          </div>
+          <div class="rule-row">
+            <div class="rule-label">交叉排除</div>
+            <button class="icon-button" id="crossHintButton" type="button" title="交叉排除提示" aria-label="交叉排除提示" data-action="hint"><span class="icon">？</span></button>
+            <button class="icon-button" id="applyCrossHintButton" type="button" title="套用交叉排除提示" aria-label="套用交叉排除提示" data-action="apply" disabled><span class="icon">✔︎</span></button>
+            <button class="icon-button" id="crossHintApplyButton" type="button" title="交叉排除提示並套用" aria-label="交叉排除提示並套用" data-action="hint-apply"><span class="icon">?✔︎</span></button>
+            <button class="icon-button" id="autoCrossHintButton" type="button" title="自動套用交叉排除" aria-label="自動套用交叉排除" data-action="auto"><span class="icon">▶︎</span></button>
+          </div>
+          <div class="rule-row">
+            <div class="rule-label">宮線排除</div>
+            <button class="icon-button" id="lockedHintButton" type="button" title="宮線排除提示" aria-label="宮線排除提示" data-action="hint"><span class="icon">?</span></button>
+            <button class="icon-button" id="applyLockedHintButton" type="button" title="套用宮線排除提示" aria-label="套用宮線排除提示" data-action="apply" disabled><span class="icon">✔︎</span></button>
+            <button class="icon-button" id="lockedHintApplyButton" type="button" title="宮線排除提示並套用" aria-label="宮線排除提示並套用" data-action="hint-apply"><span class="icon">?✔︎</span></button>
+            <button class="icon-button" id="autoLockedHintButton" type="button" title="自動套用宮線排除" aria-label="自動套用宮線排除" data-action="auto"><span class="icon">▶︎</span></button>
+          </div>
+          <div class="toolbar-footer">
+            <button id="clearButton" type="button">清除填答</button>
+            <label class="toggle">
+              <input id="candidateToggle" type="checkbox" checked>
+              顯示候選數
+            </label>
+          </div>
+        </div>
+
+        <section class="hint-box" aria-live="polite">
+          <h2>提示</h2>
+          <p id="hintText">按「下一步提示」會用所有已支援規則找下一步；也可以指定只看交叉排除或宮線排除。</p>
+        </section>
+
+        <div class="legend">
+          <div><strong>輸入：</strong>點空格後輸入 1-9；按 Backspace 或 Delete 可清除。</div>
+          <div><strong>候選數：</strong>小字會自動依同行、同列、同宮、交疊區域，以及已套用的排除更新。</div>
+          <div><strong>提示規則：</strong>目前支援唯一候選數、交叉排除、宮線排除與唯一位置。</div>
+        </div>
+      </aside>
+    </section>
+  </main>
+
+  <script>
+    const DIGITS = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
+
+    const puzzles = {
+      top: {
+        label: "右上",
+        className: "top",
+        offsetRow: 0,
+        offsetCol: 6,
+        rows: [
+          ".......15",
+          ".597....6",
+          ".7.3.4...",
+          ".821.64..",
+          ".........",
+          "..19.823.",
+          "...6.5.7.",
+          ".....286.",
+          "........."
+        ]
+      },
+      middle: {
+        label: "左中",
+        className: "middle",
+        offsetRow: 6,
+        offsetCol: 0,
+        rows: [
+          "6..2.....",
+          ".2..7....",
+          "..5..4...",
+          "...8..7..",
+          "....2..9.",
+          "...5..8..",
+          "..2..6...",
+          ".8..5....",
+          "4..3....."
+        ]
+      },
+      bottom: {
+        label: "右下",
+        className: "bottom",
+        offsetRow: 12,
+        offsetCol: 6,
+        rows: [
+          ".........",
+          ".....698.",
+          "...5.9.3.",
+          "..24.159.",
+          ".........",
+          ".973.26..",
+          ".4.6.3...",
+          ".312....7",
+          ".......18"
+        ]
+      }
+    };
+
+    const values = new Map();
+    const givens = new Map();
+    const excludedCandidates = new Map();
+    const cells = new Map();
+    const memberships = new Map();
+    const units = [];
+    let activeHint = null;
+
+    const board = document.querySelector("#board");
+    const status = document.querySelector("#status");
+    const hintText = document.querySelector("#hintText");
+    const hintButton = document.querySelector("#hintButton");
+    const applyHintButton = document.querySelector("#applyHintButton");
+    const hintApplyButton = document.querySelector("#hintApplyButton");
+    const autoHintButton = document.querySelector("#autoHintButton");
+    const nakedHintButton = document.querySelector("#nakedHintButton");
+    const applyNakedHintButton = document.querySelector("#applyNakedHintButton");
+    const nakedHintApplyButton = document.querySelector("#nakedHintApplyButton");
+    const autoNakedHintButton = document.querySelector("#autoNakedHintButton");
+    const crossHintButton = document.querySelector("#crossHintButton");
+    const applyCrossHintButton = document.querySelector("#applyCrossHintButton");
+    const crossHintApplyButton = document.querySelector("#crossHintApplyButton");
+    const autoCrossHintButton = document.querySelector("#autoCrossHintButton");
+    const lockedHintButton = document.querySelector("#lockedHintButton");
+    const applyLockedHintButton = document.querySelector("#applyLockedHintButton");
+    const lockedHintApplyButton = document.querySelector("#lockedHintApplyButton");
+    const autoLockedHintButton = document.querySelector("#autoLockedHintButton");
+    const hiddenHintButton = document.querySelector("#hiddenHintButton");
+    const applyHiddenHintButton = document.querySelector("#applyHiddenHintButton");
+    const hiddenHintApplyButton = document.querySelector("#hiddenHintApplyButton");
+    const autoHiddenHintButton = document.querySelector("#autoHiddenHintButton");
+    const clearButton = document.querySelector("#clearButton");
+    const candidateToggle = document.querySelector("#candidateToggle");
+
+    function key(row, col) {
+      return `${row},${col}`;
+    }
+
+    function parseKey(cellKey) {
+      return cellKey.split(",").map(Number);
+    }
+
+    function cellName(cellKey) {
+      const refs = memberships.get(cellKey) || [];
+      const first = refs[0];
+      return `${puzzles[first.puzzle].label} R${first.row + 1}C${first.col + 1}`;
+    }
+
+    function unitName(unit) {
+      if (unit.type === "row") return `${puzzles[unit.puzzle].label}第 ${unit.index + 1} 列`;
+      if (unit.type === "col") return `${puzzles[unit.puzzle].label}第 ${unit.index + 1} 行`;
+      return `${puzzles[unit.puzzle].label}第 ${unit.index + 1} 宮`;
+    }
+
+    function boxName(puzzleId, boxIndex) {
+      return `${puzzles[puzzleId].label}第 ${boxIndex + 1} 宮`;
+    }
+
+    function rowName(puzzleId, rowIndex) {
+      return `${puzzles[puzzleId].label}第 ${rowIndex + 1} 列`;
+    }
+
+    function colName(puzzleId, colIndex) {
+      return `${puzzles[puzzleId].label}第 ${colIndex + 1} 行`;
+    }
+
+    function registerMembership(puzzleId, localRow, localCol, cellKey) {
+      if (!memberships.has(cellKey)) memberships.set(cellKey, []);
+      memberships.get(cellKey).push({ puzzle: puzzleId, row: localRow, col: localCol });
+    }
+
+    function buildUnits() {
+      Object.entries(puzzles).forEach(([puzzleId, puzzle]) => {
+        for (let i = 0; i < 9; i += 1) {
+          units.push({
+            puzzle: puzzleId,
+            type: "row",
+            index: i,
+            cells: Array.from({ length: 9 }, (_, col) => key(puzzle.offsetRow + i, puzzle.offsetCol + col))
+          });
+          units.push({
+            puzzle: puzzleId,
+            type: "col",
+            index: i,
+            cells: Array.from({ length: 9 }, (_, row) => key(puzzle.offsetRow + row, puzzle.offsetCol + i))
+          });
+        }
+
+        for (let boxRow = 0; boxRow < 3; boxRow += 1) {
+          for (let boxCol = 0; boxCol < 3; boxCol += 1) {
+            const unitCells = [];
+            for (let row = 0; row < 3; row += 1) {
+              for (let col = 0; col < 3; col += 1) {
+                unitCells.push(key(
+                  puzzle.offsetRow + boxRow * 3 + row,
+                  puzzle.offsetCol + boxCol * 3 + col
+                ));
+              }
+            }
+            units.push({
+              puzzle: puzzleId,
+              type: "box",
+              index: boxRow * 3 + boxCol,
+              cells: unitCells
+            });
+          }
+        }
+      });
+    }
+
+    function renderBoard() {
+      Object.entries(puzzles).forEach(([puzzleId, puzzle]) => {
+        const sudoku = document.createElement("div");
+        sudoku.className = `sudoku ${puzzle.className}`;
+        sudoku.setAttribute("aria-label", `${puzzle.label}數獨`);
+
+        puzzle.rows.forEach((rowText, localRow) => {
+          [...rowText].forEach((digit, localCol) => {
+            const globalRow = puzzle.offsetRow + localRow;
+            const globalCol = puzzle.offsetCol + localCol;
+            const cellKey = key(globalRow, globalCol);
+            registerMembership(puzzleId, localRow, localCol, cellKey);
+
+            if (digit !== ".") {
+              values.set(cellKey, digit);
+              givens.set(cellKey, digit);
+            } else if (!values.has(cellKey)) {
+              values.set(cellKey, "");
+            }
+
+            const cell = document.createElement("div");
+            cell.className = "cell";
+            cell.dataset.key = cellKey;
+
+            const input = document.createElement("input");
+            input.inputMode = "numeric";
+            input.maxLength = 1;
+            input.autocomplete = "off";
+            input.ariaLabel = `${puzzle.label}第 ${localRow + 1} 列第 ${localCol + 1} 行`;
+
+            const candidates = document.createElement("div");
+            candidates.className = "candidates";
+            DIGITS.forEach((number) => {
+              const mark = document.createElement("span");
+              mark.dataset.number = number;
+              candidates.append(mark);
+            });
+
+            cell.append(input, candidates);
+            sudoku.append(cell);
+
+            if (!cells.has(cellKey)) cells.set(cellKey, []);
+            cells.get(cellKey).push(cell);
+          });
+        });
+
+        board.append(sudoku);
+      });
+    }
+
+    function relatedUnits(cellKey) {
+      return units.filter((unit) => unit.cells.includes(cellKey));
+    }
+
+    function peers(cellKey) {
+      const seen = new Set();
+      relatedUnits(cellKey).forEach((unit) => {
+        unit.cells.forEach((peerKey) => {
+          if (peerKey !== cellKey) seen.add(peerKey);
+        });
+      });
+      return [...seen];
+    }
+
+    function candidatesFor(cellKey) {
+      if (values.get(cellKey)) return [];
+      const blocked = new Set();
+      peers(cellKey).forEach((peerKey) => {
+        const value = values.get(peerKey);
+        if (value) blocked.add(value);
+      });
+      return DIGITS.filter((digit) => !blocked.has(digit) && !isCandidateExcluded(cellKey, digit));
+    }
+
+    function isCandidateExcluded(cellKey, digit) {
+      return excludedCandidates.get(cellKey)?.has(digit) || false;
+    }
+
+    function excludeCandidate(cellKey, digit) {
+      if (!excludedCandidates.has(cellKey)) excludedCandidates.set(cellKey, new Set());
+      excludedCandidates.get(cellKey).add(digit);
+    }
+
+    function localCellKey(puzzle, localRow, localCol) {
+      return key(puzzle.offsetRow + localRow, puzzle.offsetCol + localCol);
+    }
+
+    function localPosition(puzzle, cellKey) {
+      const [globalRow, globalCol] = parseKey(cellKey);
+      return {
+        localRow: globalRow - puzzle.offsetRow,
+        localCol: globalCol - puzzle.offsetCol
+      };
+    }
+
+    function boxCells(puzzle, boxRow, boxCol) {
+      const result = [];
+      for (let row = 0; row < 3; row += 1) {
+        for (let col = 0; col < 3; col += 1) {
+          result.push({
+            localRow: boxRow * 3 + row,
+            localCol: boxCol * 3 + col,
+            cellKey: localCellKey(puzzle, boxRow * 3 + row, boxCol * 3 + col)
+          });
+        }
+      }
+      return result;
+    }
+
+    function digitPositionInBox(puzzle, boxRow, boxCol, digit) {
+      return boxCells(puzzle, boxRow, boxCol).find(({ cellKey }) => values.get(cellKey) === digit);
+    }
+
+    function unitCells(puzzle, type, index) {
+      if (type === "row") {
+        return Array.from({ length: 9 }, (_, col) => ({
+          localRow: index,
+          localCol: col,
+          cellKey: localCellKey(puzzle, index, col)
+        }));
+      }
+
+      if (type === "col") {
+        return Array.from({ length: 9 }, (_, row) => ({
+          localRow: row,
+          localCol: index,
+          cellKey: localCellKey(puzzle, row, index)
+        }));
+      }
+
+      return boxCells(puzzle, Math.floor(index / 3), index % 3);
+    }
+
+    function formatCellList(cellKeys) {
+      return cellKeys.map(cellName).join("、");
+    }
+
+    function disableApplyButtons() {
+      applyHintButton.disabled = true;
+      applyNakedHintButton.disabled = true;
+      applyCrossHintButton.disabled = true;
+      applyLockedHintButton.disabled = true;
+      applyHiddenHintButton.disabled = true;
+    }
+
+    function syncApplyButtons() {
+      applyHintButton.disabled = !activeHint;
+      applyNakedHintButton.disabled = activeHint?.type !== "唯一候選數";
+      applyCrossHintButton.disabled = activeHint?.type !== "交叉排除";
+      applyLockedHintButton.disabled = activeHint?.type !== "宮線排除";
+      applyHiddenHintButton.disabled = activeHint?.type !== "唯一位置";
+    }
+
+    function conflictsFor(cellKey) {
+      const value = values.get(cellKey);
+      if (!value) return false;
+      return peers(cellKey).some((peerKey) => values.get(peerKey) === value);
+    }
+
+    function setCellValue(cellKey, value) {
+      if (givens.has(cellKey)) return;
+      values.set(cellKey, value);
+      activeHint = null;
+      disableApplyButtons();
+      renderState();
+    }
+
+    function renderState() {
+      let filled = 0;
+      let conflicts = 0;
+
+      cells.forEach((cellGroup, cellKey) => {
+        const value = values.get(cellKey);
+        const isGiven = givens.has(cellKey);
+        const hasConflict = conflictsFor(cellKey);
+        const affectedKeys = activeHint?.affectedKeys || [];
+        const isEliminationHint = activeHint?.kind === "elimination" && affectedKeys.includes(cellKey);
+        const isHint = activeHint?.cellKey === cellKey || isEliminationHint;
+        const isPeer = activeHint?.cellKey ? peers(activeHint.cellKey).includes(cellKey) : false;
+        const candidates = candidatesFor(cellKey);
+
+        if (value) filled += 1;
+        if (hasConflict) conflicts += 1;
+
+        cellGroup.forEach((cell) => {
+          const input = cell.querySelector("input");
+          const candidateMarks = cell.querySelectorAll(".candidates span");
+
+          cell.classList.toggle("given", isGiven);
+          cell.classList.toggle("user", Boolean(value) && !isGiven);
+          cell.classList.toggle("empty", !value);
+          cell.classList.toggle("conflict", hasConflict);
+          cell.classList.toggle("hint", isHint);
+          cell.classList.toggle("eliminate", isEliminationHint);
+          cell.classList.toggle("peer", isPeer && !isHint);
+
+          input.value = value;
+          input.readOnly = isGiven;
+          input.tabIndex = isGiven ? -1 : 0;
+
+          candidateMarks.forEach((mark) => {
+            mark.textContent = candidates.includes(mark.dataset.number) ? mark.dataset.number : "";
+            mark.classList.toggle(
+              "to-remove",
+              isEliminationHint && mark.dataset.number === activeHint.digit
+            );
+          });
+        });
+      });
+
+      status.textContent = conflicts
+        ? `已填 ${filled}/${cells.size} 格，發現 ${conflicts} 格衝突`
+        : `已填 ${filled}/${cells.size} 格`;
+    }
+
+    function findNakedSingle() {
+      for (const cellKey of cells.keys()) {
+        const candidates = candidatesFor(cellKey);
+        if (!values.get(cellKey) && candidates.length === 1) {
+          return {
+            type: "唯一候選數",
+            cellKey,
+            digit: candidates[0],
+            reason: `${cellName(cellKey)} 只剩 ${candidates[0]} 可以填。`
+          };
+        }
+      }
+      return null;
+    }
+
+    function findHiddenSingle() {
+      for (const unit of units) {
+        for (const digit of DIGITS) {
+          const places = unit.cells.filter((cellKey) => (
+            !values.get(cellKey) && candidatesFor(cellKey).includes(digit)
+          ));
+          if (places.length === 1) {
+            return {
+              type: "唯一位置",
+              cellKey: places[0],
+              digit,
+              reason: `${unitName(unit)} 裡，${digit} 只能放在 ${cellName(places[0])}。`
+            };
+          }
+        }
+      }
+      return null;
+    }
+
+    function findLockedCandidates() {
+      for (const [puzzleId, puzzle] of Object.entries(puzzles)) {
+        for (const digit of DIGITS) {
+          for (let boxIndex = 0; boxIndex < 9; boxIndex += 1) {
+            const boxRow = Math.floor(boxIndex / 3);
+            const boxCol = boxIndex % 3;
+            const places = unitCells(puzzle, "box", boxIndex)
+              .filter(({ cellKey }) => !values.get(cellKey) && candidatesFor(cellKey).includes(digit));
+
+            if (places.length >= 2) {
+              const rowSet = new Set(places.map(({ localRow }) => localRow));
+              if (rowSet.size === 1) {
+                const rowIndex = places[0].localRow;
+                const affectedKeys = unitCells(puzzle, "row", rowIndex)
+                  .filter(({ localCol, cellKey }) => (
+                    Math.floor(localCol / 3) !== boxCol &&
+                    !values.get(cellKey) &&
+                    candidatesFor(cellKey).includes(digit)
+                  ))
+                  .map(({ cellKey }) => cellKey);
+
+                if (affectedKeys.length) {
+                  return {
+                    type: "宮線排除",
+                    kind: "elimination",
+                    digit,
+                    affectedKeys,
+                    reason: `${boxName(puzzleId, boxIndex)} 裡，${digit} 的候選位置都集中在 ${rowName(puzzleId, rowIndex)}；因此同一列其他宮的 ${digit} 候選可以刪除：${formatCellList(affectedKeys)}。`
+                  };
+                }
+              }
+
+              const colSet = new Set(places.map(({ localCol }) => localCol));
+              if (colSet.size === 1) {
+                const colIndex = places[0].localCol;
+                const affectedKeys = unitCells(puzzle, "col", colIndex)
+                  .filter(({ localRow, cellKey }) => (
+                    Math.floor(localRow / 3) !== boxRow &&
+                    !values.get(cellKey) &&
+                    candidatesFor(cellKey).includes(digit)
+                  ))
+                  .map(({ cellKey }) => cellKey);
+
+                if (affectedKeys.length) {
+                  return {
+                    type: "宮線排除",
+                    kind: "elimination",
+                    digit,
+                    affectedKeys,
+                    reason: `${boxName(puzzleId, boxIndex)} 裡，${digit} 的候選位置都集中在 ${colName(puzzleId, colIndex)}；因此同一行其他宮的 ${digit} 候選可以刪除：${formatCellList(affectedKeys)}。`
+                  };
+                }
+              }
+            }
+          }
+
+          for (let rowIndex = 0; rowIndex < 9; rowIndex += 1) {
+            const places = unitCells(puzzle, "row", rowIndex)
+              .filter(({ cellKey }) => !values.get(cellKey) && candidatesFor(cellKey).includes(digit));
+            const boxCols = new Set(places.map(({ localCol }) => Math.floor(localCol / 3)));
+
+            if (places.length >= 2 && boxCols.size === 1) {
+              const boxCol = places[0] ? Math.floor(places[0].localCol / 3) : 0;
+              const boxIndex = Math.floor(rowIndex / 3) * 3 + boxCol;
+              const affectedKeys = unitCells(puzzle, "box", boxIndex)
+                .filter(({ localRow, cellKey }) => (
+                  localRow !== rowIndex &&
+                  !values.get(cellKey) &&
+                  candidatesFor(cellKey).includes(digit)
+                ))
+                .map(({ cellKey }) => cellKey);
+
+              if (affectedKeys.length) {
+                return {
+                  type: "宮線排除",
+                  kind: "elimination",
+                  digit,
+                  affectedKeys,
+                  reason: `${rowName(puzzleId, rowIndex)} 裡，${digit} 的候選位置都集中在 ${boxName(puzzleId, boxIndex)}；因此該宮其他列的 ${digit} 候選可以刪除：${formatCellList(affectedKeys)}。`
+                };
+              }
+            }
+          }
+
+          for (let colIndex = 0; colIndex < 9; colIndex += 1) {
+            const places = unitCells(puzzle, "col", colIndex)
+              .filter(({ cellKey }) => !values.get(cellKey) && candidatesFor(cellKey).includes(digit));
+            const boxRows = new Set(places.map(({ localRow }) => Math.floor(localRow / 3)));
+
+            if (places.length >= 2 && boxRows.size === 1) {
+              const boxRow = places[0] ? Math.floor(places[0].localRow / 3) : 0;
+              const boxIndex = boxRow * 3 + Math.floor(colIndex / 3);
+              const affectedKeys = unitCells(puzzle, "box", boxIndex)
+                .filter(({ localCol, cellKey }) => (
+                  localCol !== colIndex &&
+                  !values.get(cellKey) &&
+                  candidatesFor(cellKey).includes(digit)
+                ))
+                .map(({ cellKey }) => cellKey);
+
+              if (affectedKeys.length) {
+                return {
+                  type: "宮線排除",
+                  kind: "elimination",
+                  digit,
+                  affectedKeys,
+                  reason: `${colName(puzzleId, colIndex)} 裡，${digit} 的候選位置都集中在 ${boxName(puzzleId, boxIndex)}；因此該宮其他行的 ${digit} 候選可以刪除：${formatCellList(affectedKeys)}。`
+                };
+              }
+            }
+          }
+        }
+      }
+
+      return null;
+    }
+
+    function findCrossHatching() {
+      for (const [puzzleId, puzzle] of Object.entries(puzzles)) {
+        for (const digit of DIGITS) {
+          for (let boxRow = 0; boxRow < 3; boxRow += 1) {
+            const boxData = [0, 1, 2].map((boxCol) => ({
+              boxRow,
+              boxCol,
+              position: digitPositionInBox(puzzle, boxRow, boxCol, digit)
+            }));
+            const filledBoxes = boxData.filter((box) => box.position);
+            const emptyBoxes = boxData.filter((box) => !box.position);
+            const usedRows = filledBoxes.map((box) => box.position.localRow % 3);
+
+            if (filledBoxes.length === 2 && emptyBoxes.length === 1 && new Set(usedRows).size === 2) {
+              const targetRowOffset = [0, 1, 2].find((row) => !usedRows.includes(row));
+              const target = emptyBoxes[0];
+              const possibleCells = boxCells(puzzle, target.boxRow, target.boxCol)
+                .filter(({ localRow, cellKey }) => (
+                  localRow % 3 === targetRowOffset &&
+                  !values.get(cellKey) &&
+                  candidatesFor(cellKey).includes(digit)
+                ));
+
+              if (possibleCells.length === 1) {
+                const sourceBoxes = filledBoxes
+                  .map((box) => `${boxName(puzzleId, box.boxRow * 3 + box.boxCol)}的 ${digit} 在第 ${(box.position.localRow % 3) + 1} 小列`)
+                  .join("，");
+                return {
+                  type: "交叉排除",
+                  cellKey: possibleCells[0].cellKey,
+                  digit,
+                  reason: `${puzzles[puzzleId].label}第 ${boxRow + 1} 條橫帶中，${sourceBoxes}，所以 ${boxName(puzzleId, target.boxRow * 3 + target.boxCol)} 的 ${digit} 只能在第 ${targetRowOffset + 1} 小列；該列只剩 ${cellName(possibleCells[0].cellKey)} 可放。`
+                };
+              }
+            }
+          }
+
+          for (let boxCol = 0; boxCol < 3; boxCol += 1) {
+            const boxData = [0, 1, 2].map((boxRow) => ({
+              boxRow,
+              boxCol,
+              position: digitPositionInBox(puzzle, boxRow, boxCol, digit)
+            }));
+            const filledBoxes = boxData.filter((box) => box.position);
+            const emptyBoxes = boxData.filter((box) => !box.position);
+            const usedCols = filledBoxes.map((box) => box.position.localCol % 3);
+
+            if (filledBoxes.length === 2 && emptyBoxes.length === 1 && new Set(usedCols).size === 2) {
+              const targetColOffset = [0, 1, 2].find((col) => !usedCols.includes(col));
+              const target = emptyBoxes[0];
+              const possibleCells = boxCells(puzzle, target.boxRow, target.boxCol)
+                .filter(({ localCol, cellKey }) => (
+                  localCol % 3 === targetColOffset &&
+                  !values.get(cellKey) &&
+                  candidatesFor(cellKey).includes(digit)
+                ));
+
+              if (possibleCells.length === 1) {
+                const sourceBoxes = filledBoxes
+                  .map((box) => `${boxName(puzzleId, box.boxRow * 3 + box.boxCol)}的 ${digit} 在第 ${(box.position.localCol % 3) + 1} 小欄`)
+                  .join("，");
+                return {
+                  type: "交叉排除",
+                  cellKey: possibleCells[0].cellKey,
+                  digit,
+                  reason: `${puzzles[puzzleId].label}第 ${boxCol + 1} 條直帶中，${sourceBoxes}，所以 ${boxName(puzzleId, target.boxRow * 3 + target.boxCol)} 的 ${digit} 只能在第 ${targetColOffset + 1} 小欄；該欄只剩 ${cellName(possibleCells[0].cellKey)} 可放。`
+                };
+              }
+            }
+          }
+        }
+      }
+      return null;
+    }
+
+    function findAnyHint() {
+      return findNakedSingle() || findCrossHatching() || findLockedCandidates() || findHiddenSingle();
+    }
+
+    function describeHint(hint) {
+      if (hint.kind === "elimination") {
+        return `刪除候選 ${hint.digit}：${formatCellList(hint.affectedKeys)}。${hint.type}：${hint.reason}`;
+      }
+      return `${cellName(hint.cellKey)} = ${hint.digit}。${hint.type}：${hint.reason}`;
+    }
+
+    function applyHintObject(hint) {
+      if (hint.kind === "elimination") {
+        hint.affectedKeys.forEach((cellKey) => excludeCandidate(cellKey, hint.digit));
+        return `已刪除候選 ${hint.digit}：${formatCellList(hint.affectedKeys)}。`;
+      }
+
+      values.set(hint.cellKey, hint.digit);
+      return `已填入 ${cellName(hint.cellKey)} = ${hint.digit}。`;
+    }
+
+    function showRuleHint(finder, emptyMessage) {
+      activeHint = finder();
+
+      if (!activeHint) {
+        hintText.textContent = emptyMessage;
+        disableApplyButtons();
+        renderState();
+        return;
+      }
+
+      hintText.textContent = describeHint(activeHint);
+      syncApplyButtons();
+      renderState();
+    }
+
+    function applyCurrentHint(expectedType, finder, emptyMessage) {
+      if (expectedType && activeHint?.type !== expectedType) {
+        activeHint = finder();
+      }
+
+      if (!activeHint) {
+        hintText.textContent = emptyMessage;
+        disableApplyButtons();
+        renderState();
+        return;
+      }
+
+      hintText.textContent = applyHintObject(activeHint);
+      activeHint = null;
+      disableApplyButtons();
+      renderState();
+    }
+
+    function hintAndApplyRule(finder, emptyMessage) {
+      const hint = finder();
+
+      if (!hint) {
+        activeHint = null;
+        hintText.textContent = emptyMessage;
+        disableApplyButtons();
+        renderState();
+        return;
+      }
+
+      const description = describeHint(hint);
+      const applied = applyHintObject(hint);
+      activeHint = null;
+      hintText.textContent = `${description} ${applied}`;
+      disableApplyButtons();
+      renderState();
+    }
+
+    function autoApplyRule(finder, label) {
+      let count = 0;
+      let lastDescription = "";
+      const limit = 500;
+
+      while (count < limit) {
+        const hint = finder();
+        if (!hint) break;
+        lastDescription = describeHint(hint);
+        applyHintObject(hint);
+        count += 1;
+      }
+
+      activeHint = null;
+      disableApplyButtons();
+      hintText.textContent = count
+        ? `${label}自動套用 ${count} 步。最後一步：${lastDescription}`
+        : `目前沒有可套用的${label}。`;
+      renderState();
+    }
+
+    function showHint() {
+      showRuleHint(findAnyHint, "目前用唯一候選數、交叉排除、宮線排除與唯一位置找不到下一步。可以先檢查是否有填錯，或之後再加入進階規則。");
+    }
+
+    function showNakedSingleHint() {
+      showRuleHint(findNakedSingle, "目前找不到唯一候選數。");
+    }
+
+    function showCrossHatchingHint() {
+      showRuleHint(findCrossHatching, "目前找不到可直接填入的交叉排除提示。可以先用其他規則或手動推進幾步。");
+    }
+
+    function showLockedCandidateHint() {
+      showRuleHint(findLockedCandidates, "目前找不到可套用的宮線排除。可以先用其他規則或手動推進幾步。");
+    }
+
+    function showHiddenSingleHint() {
+      showRuleHint(findHiddenSingle, "目前找不到唯一位置。");
+    }
+
+    function applyHint() {
+      applyCurrentHint(null, findAnyHint, "目前沒有可套用的提示。");
+    }
+
+    function applyNakedSingleHint() {
+      applyCurrentHint("唯一候選數", findNakedSingle, "目前沒有可套用的唯一候選數。");
+    }
+
+    function applyCrossHatchingHint() {
+      applyCurrentHint("交叉排除", findCrossHatching, "目前沒有可套用的交叉排除提示。");
+    }
+
+    function applyLockedCandidateHint() {
+      applyCurrentHint("宮線排除", findLockedCandidates, "目前沒有可套用的宮線排除提示。");
+    }
+
+    function applyHiddenSingleHint() {
+      applyCurrentHint("唯一位置", findHiddenSingle, "目前沒有可套用的唯一位置。");
+    }
+
+    function clearAnswers() {
+      values.forEach((_, cellKey) => {
+        values.set(cellKey, givens.get(cellKey) || "");
+      });
+      excludedCandidates.clear();
+      activeHint = null;
+      disableApplyButtons();
+      hintText.textContent = "已清除填答。按「下一步提示」可重新開始。";
+      renderState();
+    }
+
+    board.addEventListener("input", (event) => {
+      const input = event.target;
+      if (!(input instanceof HTMLInputElement)) return;
+      const cellKey = input.closest(".cell").dataset.key;
+      const digit = input.value.replace(/[^1-9]/g, "").slice(-1);
+      setCellValue(cellKey, digit);
+    });
+
+    board.addEventListener("keydown", (event) => {
+      const input = event.target;
+      if (!(input instanceof HTMLInputElement)) return;
+      if (event.key === "Backspace" || event.key === "Delete") {
+        event.preventDefault();
+        setCellValue(input.closest(".cell").dataset.key, "");
+      }
+    });
+
+    hintButton.addEventListener("click", showHint);
+    applyHintButton.addEventListener("click", applyHint);
+    hintApplyButton.addEventListener("click", () => {
+      hintAndApplyRule(findAnyHint, "目前沒有可提示並套用的下一步。");
+    });
+    autoHintButton.addEventListener("click", () => {
+      autoApplyRule(findAnyHint, "綜合規則");
+    });
+    nakedHintButton.addEventListener("click", showNakedSingleHint);
+    applyNakedHintButton.addEventListener("click", applyNakedSingleHint);
+    nakedHintApplyButton.addEventListener("click", () => {
+      hintAndApplyRule(findNakedSingle, "目前沒有可提示並套用的唯一候選數。");
+    });
+    autoNakedHintButton.addEventListener("click", () => {
+      autoApplyRule(findNakedSingle, "唯一候選數");
+    });
+    crossHintButton.addEventListener("click", showCrossHatchingHint);
+    applyCrossHintButton.addEventListener("click", applyCrossHatchingHint);
+    crossHintApplyButton.addEventListener("click", () => {
+      hintAndApplyRule(findCrossHatching, "目前沒有可提示並套用的交叉排除。");
+    });
+    autoCrossHintButton.addEventListener("click", () => {
+      autoApplyRule(findCrossHatching, "交叉排除");
+    });
+    lockedHintButton.addEventListener("click", showLockedCandidateHint);
+    applyLockedHintButton.addEventListener("click", applyLockedCandidateHint);
+    lockedHintApplyButton.addEventListener("click", () => {
+      hintAndApplyRule(findLockedCandidates, "目前沒有可提示並套用的宮線排除。");
+    });
+    autoLockedHintButton.addEventListener("click", () => {
+      autoApplyRule(findLockedCandidates, "宮線排除");
+    });
+    hiddenHintButton.addEventListener("click", showHiddenSingleHint);
+    applyHiddenHintButton.addEventListener("click", applyHiddenSingleHint);
+    hiddenHintApplyButton.addEventListener("click", () => {
+      hintAndApplyRule(findHiddenSingle, "目前沒有可提示並套用的唯一位置。");
+    });
+    autoHiddenHintButton.addEventListener("click", () => {
+      autoApplyRule(findHiddenSingle, "唯一位置");
+    });
+    clearButton.addEventListener("click", clearAnswers);
+    candidateToggle.addEventListener("change", () => {
+      document.body.classList.toggle("hide-candidates", !candidateToggle.checked);
+    });
+
+    buildUnits();
+    renderBoard();
+    renderState();
+  </script>
+</body>
+</html>

@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>README 說明文件</title>
+    <style>
+        /* 內建 GitHub 官方明亮風格排版 */
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+            background-color: #ffffff;
+            color: #24292e;
+            line-height: 1.6;
+            max-width: 850px;
+            margin: 0 auto;
+            padding: 40px 20px;
+        }
+        #content {
+            background: #ffffff;
+            padding: 30px;
+            border: 1px solid #e1e4e8;
+            border-radius: 6px;
+        }
+        h1 { border-bottom: 1px solid #eaecef; padding-bottom: 0.3em; font-size: 2em; margin-top: 24px; margin-bottom: 16px; font-weight: 600; }
+        h2 { border-bottom: 1px solid #eaecef; padding-bottom: 0.3em; font-size: 1.5em; margin-top: 24px; margin-bottom: 16px; font-weight: 600; }
+        h3 { font-size: 1.25em; margin-top: 24px; margin-bottom: 16px; font-weight: 600; }
+        code { background: rgba(27,31,35,0.05); padding: 0.2em 0.4em; border-radius: 3px; font-family: monospace; font-size: 85%; }
+        pre { background: #f6f8fa; padding: 16px; border-radius: 6px; overflow: auto; margin-bottom: 16px; }
+        pre code { background: none; padding: 0; font-size: 100%; }
+        ul { padding-left: 2em; margin-bottom: 16px; list-style-type: disc; }
+        li { margin-top: 0.25em; }
+        hr { height: 0.25em; margin: 24px 0; background-color: #e1e4e8; border: 0; }
+    </style>
+</head>
+<body>
+
+    <!-- 💡 重點：直接把您的 README 內容貼在下面這個標籤裡，開頭與結尾不要留空格 -->
+    <script type="text/markdown" id="markdown-source">
+# 數獨解題網頁
+
+這個專案演示整理三盤交疊數獨成可直接用瀏覽器開啟的靜態網頁。
+
+## 互動功能
+
+`index.html` 支援：
+
+- 點空格輸入 `1` 到 `9`
+- 使用 `Backspace` 或 `Delete` 清除已填數字
+- 自動顯示候選數
+- 交疊區域共用同一格的值
+- 標示衝突格
+- 顯示或隱藏候選數
+- 清除所有填答，回到原題
+
+## 按鈕說明
+
+每一種規則都有四個圓形 icon 按鈕：
+
+- `?`：只顯示提示
+- `✓`：套用目前提示
+- `?✓`：先顯示提示，接著立刻套用
+- `⟳`：自動重複套用該規則，直到不能再用
+
+右側工具列目前有五列：
+
+- `綜合`：依序嘗試所有已支援規則
+- `唯一候選`
+- `唯一位置`
+- `交叉排除`
+- `宮線排除`
+
+## 已支援規則
+
+### 唯一候選數
+
+看單一格。如果某格受到同行、同列、同宮限制後，只剩一個候選數，就能直接填入。
+
+### 唯一位置
+
+看一個單位，也就是某一列、某一行或某一個 `3x3` 宮。如果某個數字在該單位裡只剩一個位置能放，就能直接填入。
+
+### 交叉排除
+
+用同一橫帶或直帶裡其他 `3x3` 宮已出現的數字，排除剩餘宮裡不可能的位置。這類提示會直接產生可填入的答案。
+
+### 宮線排除
+
+如果某個 `3x3` 宮裡，某數字的候選格都集中在同一列或同一行，就可以刪除該列或該行其他宮裡的同數字候選。
+
+反過來，如果某列或某行裡，某數字的候選格都集中在同一個 `3x3` 宮，也可以刪除該宮其他格的同數字候選。
+
+這條規則通常是刪候選數，不一定會直接填答案。
+
+## 綜合提示順序
+
+`綜合` 目前會依序使用：
+
+1. 唯一候選數
+2. 交叉排除
+3. 宮線排除
+4. 唯一位置
+
+## 列印
+
+兩個 HTML 檔都有列印樣式。列印時會隱藏互動面板，只保留盤面。
+</script>
+
+    <!-- 渲染出來的 HTML 會放在這裡 -->
+    <div id="content"></div>
+
+    <script>
+        // 本地獨立 Markdown 解析引擎
+        function miniMarkdownParse(md) {
+            let html = md
+                .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+            let parts = html.split('```');
+            for (let i = 1; i < parts.length; i += 2) {
+                let codeContent = parts[i].replace(/^[a-zA-Z0-9]+\n/, '');
+                parts[i] = '<pre><code>' + codeContent.trim() + '</code></pre>';
+            }
+            html = parts.join('');
+
+            html = html
+                .replace(/^# (.*$)/gim, '<h1>$1</h1>')
+                .replace(/^## (.*$)/gim, '<h2>$1</h2>')
+                .replace(/^### (.*$)/gim, '<h3>$1</h3>')
+                .replace(/^\* (.*$)/gim, '<li>$1</li>')
+                .replace(/^- (.*$)/gim, '<li>$1</li>')
+                .replace(/`([^`]+)`/g, '<code>$1</code>')
+                .replace(/\n---/g, '<hr>');
+
+            html = html.replace(/(<li>.*<\/li>)/g, '<ul>$1<\/ul>').replace(/<\/ul>\s*<ul>/g, '');
+            return html;
+        }
+
+        // 直接抓取網頁內部的 script 標籤文字，完全不需要 fetch
+        const rawMarkdown = document.getElementById('markdown-source').textContent;
+        document.getElementById('content').innerHTML = miniMarkdownParse(rawMarkdown);
+    </script>
+</body>
+</html>
